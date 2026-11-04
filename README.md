@@ -29,7 +29,7 @@ Usage
 You can use it by opening a cmd window and using the following command.
 
 ```ps
-https-check https://www.bing.com
+https-check https://www.itsvse.com
 ```
 Output:
 
