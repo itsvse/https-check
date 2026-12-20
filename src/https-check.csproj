@@ -23,6 +23,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="..\README.md" Pack="true" Link="README.md" PackagePath="\" />
+    <TrimmerRootAssembly Include="https-check" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="ConsoleTables" Version="2.7.0" />

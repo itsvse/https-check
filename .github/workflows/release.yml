@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (例如 v1.0.0)
+        required: true
+        type: string
+      release_name:
+        description: Release name (留空则使用 tag)
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            binary_name: https-check.exe
+            asset_name: https-check-windows-x64.exe
+          - rid: win-arm64
+            binary_name: https-check.exe
+            asset_name: https-check-windows-arm64.exe
+          - rid: linux-x64
+            binary_name: https-check
+            asset_name: https-check-linux-x64
+          - rid: linux-arm64
+            binary_name: https-check
+            asset_name: https-check-linux-arm64
+          - rid: osx-x64
+            binary_name: https-check
+            asset_name: https-check-macos-x64
+          - rid: osx-arm64
+            binary_name: https-check
+            asset_name: https-check-macos-arm64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore src/https-check.csproj
+
+      - name: Publish ${{ matrix.rid }}
+        run: >
+          dotnet publish src/https-check.csproj
+          -c Release
+          -f net10.0
+          -r ${{ matrix.rid }}
+          --self-contained true
+          -o publish/${{ matrix.rid }}
+          /p:PublishSingleFile=true
+          /p:PublishTrimmed=true
+          /p:TrimMode=partial
+          /p:EnableCompressionInSingleFile=true
+          /p:PublishAot=false
+
+      - name: Collect binary
+        run: |
+          mkdir -p artifacts
+          cp "publish/${{ matrix.rid }}/${{ matrix.binary_name }}" "artifacts/${{ matrix.asset_name }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.rid }}
+          path: artifacts/${{ matrix.asset_name }}
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: binary-*
+          merge-multiple: true
+
+      - name: Pack source code
+        run: |
+          git archive --format=zip --output "artifacts/https-check-source-${{ inputs.tag }}.zip" HEAD
+
+      - name: Generate SHA256 checksums
+        working-directory: artifacts
+        run: |
+          sha256sum * > ../checksums-sha256.txt
+          mv ../checksums-sha256.txt .
+
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: ${{ inputs.release_name != '' && inputs.release_name || inputs.tag }}
+          files: artifacts/*
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
